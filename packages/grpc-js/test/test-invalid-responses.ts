@@ -131,4 +131,40 @@ describe('Invalid server responses', () => {
       assert.strictEqual(error.code, grpc.status.INTERNAL);
     });
   });
+
+  describe('response that is not gRPC', () => {
+    const html = Buffer.from('<html><body>Bad gateway</body></html>');
+
+    it('fails with UNKNOWN on HTTP 200 with a non-gRPC content type', async () => {
+      respondWith({ ':status': 200, 'content-type': 'text/html' }, html);
+      const { error } = await unary();
+      assert(error);
+      assert.strictEqual(error.code, grpc.status.UNKNOWN);
+    });
+
+    it('fails with UNKNOWN on HTTP 200 with no content type', async () => {
+      respondWith({ ':status': 200 }, html);
+      const { error } = await unary();
+      assert(error);
+      assert.strictEqual(error.code, grpc.status.UNKNOWN);
+    });
+
+    it('maps the HTTP status when it is not 200', async () => {
+      respondWith({ ':status': 503, 'content-type': 'text/html' }, html);
+      const { error } = await unary();
+      assert(error);
+      assert.strictEqual(error.code, grpc.status.UNAVAILABLE);
+    });
+
+    it('accepts a content type with a gRPC suffix', async () => {
+      respondWith(
+        { ':status': 200, 'content-type': 'application/grpc+proto' },
+        frame('ok'),
+        { 'grpc-status': '0' }
+      );
+      const { error, value } = await unary();
+      assert.ifError(error);
+      assert.strictEqual(value, 'ok');
+    });
+  });
 });

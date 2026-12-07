@@ -166,6 +166,16 @@ export class Http2SubchannelCall implements SubchannelCall {
       if (flags & http2.constants.NGHTTP2_FLAG_END_STREAM) {
         this.handleTrailers(headers);
       } else {
+        /* A response that is not gRPC (for example an HTML error page from a
+         * proxy) must not be parsed as gRPC frames. The status comes from the
+         * HTTP status code, and HTTP 200 maps to UNKNOWN. */
+        const contentType = headers['content-type'];
+        if (!contentType || !/^application\/grpc($|[+;])/.test(contentType)) {
+          const status = mapHttpStatusCode(this.httpStatusCode ?? 200);
+          status.details += ` with content-type "${contentType ?? ''}"`;
+          this.endCall(status);
+          return;
+        }
         let metadata: Metadata;
         try {
           metadata = Metadata.fromHttp2Headers(headers);
